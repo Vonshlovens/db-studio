@@ -1,11 +1,12 @@
 # DB Studio
 
-DB Studio is a SvelteKit application for importing, editing, visualizing, and persisting database
-diagrams.
+DB Studio lets you edit DBML diagrams and optionally browse a PostgreSQL schema in read-only mode.
+Select a table on the map to filter and sort its rows. Structure shows columns, keys, linked tables
+and index names. See [PostgreSQL browsing and Entra sign-in](docs/SELF_HOSTING.md#postgresql-browsing-and-entra-sign-in).
 
 ## Local development
 
-Requirements: [Bun](https://bun.sh/) and a current web browser.
+Requirements: [Bun](https://bun.sh/) (tested with 1.4.4), Node 22.17+ for Vite tooling, and a current browser.
 
 ```sh
 bun install

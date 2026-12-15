@@ -1,5 +1,5 @@
-import { building, dev } from '$app/environment';
-import { env } from '$env/dynamic/private';
+import { building, dev } from '$app/env';
+import * as env from '$app/env/private';
 import { createClient, type Client } from '@libsql/client';
 import { drizzle, type LibSQLDatabase } from 'drizzle-orm/libsql';
 import { DiagramRepository } from '$lib/server/diagrams/repository';

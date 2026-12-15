@@ -233,12 +233,28 @@ export function getRelationRoute(
 		side: toSide
 	};
 
-	return {
+	const route = {
 		path: buildPath(start, end, fromBox, toBox),
 		start,
 		end,
 		marks: marksForRelation(relation, start, end)
 	};
+	if (tables.length < 3 || !routeCutsThroughTable(route, tables)) return route;
+
+	// A third card can obscure the midpoint bend. Try the gap between rows first.
+	const left = stubX(start.x, start.side);
+	const right = stubX(end.x, end.side);
+	for (const y of [
+		(Math.min(fromBox.bottom, toBox.bottom) + Math.max(fromBox.top, toBox.top)) / 2,
+		Math.min(fromBox.top, toBox.top) - STUB,
+		Math.max(fromBox.bottom, toBox.bottom) + STUB
+	]) {
+		const path = polyline([start, { x: left, y: start.y }, { x: left, y },
+			{ x: right, y }, { x: right, y: end.y }, end]);
+		const detour = { ...route, path };
+		if (!routeCutsThroughTable(detour, tables)) return detour;
+	}
+	return route;
 }
 
 function pathPoints(path: string): Array<{ x: number; y: number }> {

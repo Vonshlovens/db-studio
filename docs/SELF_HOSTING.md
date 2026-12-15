@@ -4,6 +4,47 @@ The supported default deployment is one Bun application container backed by an e
 libSQL database. A one-shot container applies the committed Drizzle migrations before the
 application starts. No database port or unauthenticated libSQL server is exposed.
 
+## PostgreSQL browsing and Entra sign-in
+
+The default `AUTH_MODE=anonymous` is for diagrams only. Leave `POSTGRES_HOST` unset to keep
+the browser off. `DATABASE_URL` always points at the diagram store, never PostgreSQL. The live
+map is separate from saved diagrams. Dragging a table only moves it in the current browser view.
+
+For local development only, use `bun run dev` on loopback, with `AUTH_MODE=local`,
+`POSTGRES_AUTH_MODE=password`, `POSTGRES_HOST=127.0.0.1` or a local Unix socket directory,
+`POSTGRES_DATABASE`, `POSTGRES_SCHEMA`, `POSTGRES_USER` and, when required, `POSTGRES_PASSWORD`.
+The port defaults to 5432. Do not proxy or publish this development server. Local connections
+do not use TLS. Production builds reject local mode.
+
+For a hosted browser:
+
+1. Register a single-tenant Microsoft Entra web application. Set `ORIGIN` to its exact public
+   HTTPS origin without a trailing slash and register `<ORIGIN>/auth/callback` as the redirect URI.
+   Require HTTPS all the way to trusted ingress. Keep the application port private.
+2. Set `AUTH_MODE=entra`, `ENTRA_TENANT_ID`, `ENTRA_CLIENT_ID` and `ENTRA_CLIENT_SECRET`.
+   Provide a random `SESSION_SECRET` of at least 32 bytes, consistent across replicas. Inject both
+   secrets at runtime. Never put credentials in a build, source control or support logs.
+3. Set `ENTRA_ALLOWED_USER_IDS` or `ENTRA_ALLOWED_GROUP_IDS` to comma-separated object IDs.
+   Either match permits access. For groups, configure group claims in ID tokens. Missing or
+   overage claims do not grant group access. Use a single user first. The app checks membership
+   at sign-in. Sessions last at most 30 minutes. Rotate the session secret to revoke all sessions.
+   Entra diagram ownership uses the tenant and user object IDs, independent of anonymous cookies.
+   Switching modes does not migrate existing diagrams. `/api/health` only checks the diagram store.
+4. Use `POSTGRES_AUTH_MODE=managed-identity` with an Azure managed identity, and optionally
+   `POSTGRES_IDENTITY_CLIENT_ID` for a user-assigned identity. Supply the PostgreSQL server DNS
+   name as `POSTGRES_HOST`, plus the database, schema and mapped role name as above. Hosted
+   connections verify TLS certificates. Use a private network path and restrict outbound access.
+5. Give the dedicated database role only the access needed for approved tables or curated views
+   in one schema. No ownership, bypass-RLS, privileged memberships or write privileges. Check
+   inherited privileges and view security. All allowed people share the same database access.
+   Verify the effective permissions independently before exposing the app.
+
+The browser uses read-only transactions, a five-second statement timeout and 25 rows per page.
+Cells preview the first 1,024 characters. Tables without a primary key can have unstable page
+boundaries. A person who can read data can also copy it. There is no raw SQL, PostgreSQL editing,
+bulk export or AI endpoint. Hosted page-read logs contain the user identity and table name;
+protect these logs and exclude request bodies and callback query strings from ingress logs.
+
 ## Local Docker deployment
 
 Requirements: Docker Engine with the Compose v2 plugin.

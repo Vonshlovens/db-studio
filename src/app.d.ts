@@ -5,6 +5,8 @@ declare global {
 		// interface Error {}
 		interface Locals {
 			ownerId: string;
+			browse: boolean;
+			entra: boolean;
 		}
 		// interface PageData {}
 		// interface PageState {}

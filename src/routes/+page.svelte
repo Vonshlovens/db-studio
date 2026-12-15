@@ -27,7 +27,9 @@
 	import { Input } from '$lib/components/ui/input';
 	import { Skeleton } from '$lib/components/ui/skeleton';
 	import { DEFAULT_LAYOUT_STATE, DEFAULT_SCHEMA } from '$lib/types';
+	import type { PageProps } from './$types';
 
+	let { data }: PageProps = $props();
 	let diagrams = $state<DiagramSummary[]>([]);
 	let loading = $state(true);
 	let loadError = $state('');
@@ -158,7 +160,11 @@
 				</span>
 				<span>DB Studio</span>
 			</a>
-			<ThemeToggle />
+			<div class="flex items-center gap-2">
+				{#if data.browse}<Button href="/browse" variant="outline"><Database /> Browse data</Button>{/if}
+				{#if data.entra}<form method="POST" action="/auth/logout"><Button type="submit" variant="ghost">Sign out</Button></form>{/if}
+				<ThemeToggle />
+			</div>
 		</div>
 	</header>
 

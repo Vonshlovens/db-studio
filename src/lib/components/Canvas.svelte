@@ -16,6 +16,7 @@
 		onPan?: (dx: number, dy: number) => void;
 		onZoom?: (factor: number, centerX: number, centerY: number) => void;
 		onSelectTable?: (tableId: string) => void;
+		onOpenTable?: (tableId: string) => void;
 		onTableMove?: (tableId: string, position: Position) => void;
 	}
 
@@ -30,6 +31,7 @@
 		onPan,
 		onZoom,
 		onSelectTable,
+		onOpenTable,
 		onTableMove
 	}: Props = $props();
 
@@ -106,7 +108,8 @@
 	}
 
 	// Handle mouse up
-	function handleMouseUp() {
+	function handleMouseUp(event: MouseEvent) {
+		if (event.type === 'mouseup' && isDragging && !dragMoved && dragTableId) onOpenTable?.(dragTableId);
 		if (isDragging && dragMoved && dragTableId && dragPosition && snapToGrid) {
 			const snappedPosition = snapPositionToGrid(dragPosition, gridSize);
 			if (snappedPosition.x !== dragPosition.x || snappedPosition.y !== dragPosition.y) {
@@ -171,12 +174,16 @@
 				patternUnits="userSpaceOnUse"
 				patternTransform={getTransform()}
 			>
+				{#if onOpenTable}
+					<circle cx="1" cy="1" r="1" fill="var(--canvas-grid)" />
+				{:else}
 				<path
 					d="M {gridSize} 0 L 0 0 0 {gridSize}"
 					fill="none"
 					stroke="var(--canvas-grid)"
 					stroke-width="1"
 				/>
+				{/if}
 			</pattern>
 		</defs>
 
@@ -224,6 +231,7 @@
 					table={table}
 					selected={table.id === selectedTableId}
 					onSelect={() => onSelectTable?.(table.id)}
+					onOpen={onOpenTable ? () => onOpenTable?.(table.id) : undefined}
 					onDragStart={(e) => handleTableDragStart(table.id, e)}
 				/>
 			{/each}

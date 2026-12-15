@@ -12,10 +12,11 @@
 		table: Table;
 		selected?: boolean;
 		onSelect?: () => void;
+		onOpen?: () => void;
 		onDragStart?: (e: MouseEvent) => void;
 	}
 
-	let { table, selected = false, onSelect, onDragStart }: Props = $props();
+	let { table, selected = false, onSelect, onOpen, onDragStart }: Props = $props();
 
 	function handleMouseDown(e: MouseEvent) {
 		if (e.button === 0) {
@@ -28,7 +29,7 @@
 	function handleKeyDown(e: KeyboardEvent) {
 		if (e.key === 'Enter' || e.key === ' ') {
 			e.preventDefault();
-			onSelect?.();
+			(onOpen ?? onSelect)?.();
 		}
 	}
 
@@ -46,12 +47,12 @@
 <g
 	transform="translate({table.position.x}, {table.position.y})"
 	class:table-selected={selected}
-	style="cursor: move;"
+	style:cursor={onOpen ? 'pointer' : 'move'}
 	onmousedown={handleMouseDown}
 	onkeydown={handleKeyDown}
 	role="button"
 	tabindex="0"
-	aria-label={`Select and move table ${table.name}`}
+	aria-label={onOpen ? `Browse ${table.name}` : `Select and move table ${table.name}`}
 >
 	<!-- Table background -->
 	<rect
@@ -81,6 +82,22 @@
 		rx="6"
 	/>
 
+	{#if onOpen}
+		<foreignObject width={TABLE_WIDTH} height={getTableHeight(table.columns.length)}>
+			<div class="flex h-9 items-center gap-2 px-3 text-sm font-semibold" title={table.name}>
+				<span class="size-2 shrink-0 rounded-full" style:background={table.color}></span>
+				<span class="truncate">{table.name}</span>
+				<span class="ml-auto text-xs font-normal text-muted-foreground">{table.columns.length}</span>
+			</div>
+			{#each table.columns as col, i}
+				<div class="flex h-7 items-center gap-2 px-3 text-xs" class:mt-2={i === 0} title={`${col.name} · ${col.type} · ${getConstraintIcons(col)}`}>
+					<span class="w-4 shrink-0 text-[10px] font-semibold" class:text-amber-600={col.constraints.pk} class:text-indigo-500={!col.constraints.pk}>{col.constraints.pk ? 'PK' : col.constraints.fk ? 'FK' : ''}</span>
+					<span class="flex-1 truncate">{col.name}</span>
+					<span class="max-w-20 truncate font-mono text-[11px] text-muted-foreground">{col.type}</span>
+				</div>
+			{/each}
+		</foreignObject>
+	{:else}
 	<!-- Table name -->
 	<text
 		x={TABLE_WIDTH / 2}
@@ -131,6 +148,7 @@
 			</text>
 		</g>
 	{/each}
+	{/if}
 </g>
 
 <style>

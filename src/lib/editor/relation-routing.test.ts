@@ -35,6 +35,15 @@ function relation(
 }
 
 describe('relation routing', () => {
+	it('keeps a long relationship visible across an intervening card', () => {
+		const users = table('users', 48, 48, ['id']);
+		const middle = table('middle', 358, 48, ['id', 'name']);
+		const posts = table('posts', 668, 48, ['id', 'user_id']);
+		const tables = [users, middle, posts];
+		const route = getRelationRoute(relation(posts, 'user_id', users, 'id'), tables);
+		expect(routeCutsThroughTable(route!, tables)).toBe(false);
+	});
+
 	it('anchors lines to the related column rows on opposite sides', () => {
 		const users = table('users', 50, 50, ['id', 'email']);
 		const posts = table('posts', 400, 50, ['id', 'user_id', 'title']);
