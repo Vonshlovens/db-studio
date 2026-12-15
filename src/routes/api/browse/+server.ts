@@ -9,7 +9,7 @@ export const POST: RequestHandler = async ({ locals, request, url }) => {
 	const input = await request.json().catch(() => error(400));
 	try {
 		const result = await browse(input);
-		if (locals.entra) console.info('Database page read', { owner: locals.ownerId, table: input.table });
+		if (locals.entra) console.info('Database page read', { owner: locals.ownerId, schema: input.schema, table: input.table });
 		return json(result);
 	} catch (cause) {
 		if (isHttpError(cause)) throw cause;

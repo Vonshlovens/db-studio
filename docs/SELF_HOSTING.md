@@ -23,6 +23,16 @@ For local development only, use `bun run dev` on loopback, with `AUTH_MODE=local
 The port defaults to 5432. Do not proxy or publish this development server. Local connections
 do not use TLS. Production builds reject local mode.
 
+For multiple schemas, leave `POSTGRES_SCHEMA` unset and set `POSTGRES_SCHEMAS=shop,reports`
+to an ordered, comma-separated list of exact application schema names. Setting both variables,
+listing a system schema or including an empty entry disables browsing. With the original
+`POSTGRES_SCHEMA` setting, the browser stays on one schema.
+
+The picker shows approved schemas where the reader has `USAGE`, in configured order. The first
+is the default. Switching schemas opens a fresh map. Each map and row request also requires
+`SELECT` on the table, view or materialized view. The picker cannot grant privileges or separate
+users: everyone signed in sees the same permitted data. Relationships stay within one map.
+
 For a hosted browser:
 
 1. Register a single-tenant Microsoft Entra web application. Set `ORIGIN` to its exact public
@@ -42,14 +52,14 @@ For a hosted browser:
    name as `POSTGRES_HOST`, plus the database, schema and mapped role name as above. Hosted
    connections verify TLS certificates. Use a private network path and restrict outbound access.
 5. Give the dedicated database role only the access needed for approved tables or curated views
-   in one schema. No ownership, bypass-RLS, privileged memberships or write privileges. Check
+   in each approved schema. No ownership, bypass-RLS, privileged memberships or write privileges. Check
    inherited privileges and view security. All allowed people share the same database access.
    Verify the effective permissions independently before exposing the app.
 
 The browser uses read-only transactions, a five-second statement timeout and 25 rows per page.
 Cells preview the first 1,024 characters. Tables without a primary key can have unstable page
 boundaries. A person who can read data can also copy it. There is no raw SQL, PostgreSQL editing,
-bulk export or AI endpoint. Hosted page-read logs contain the user identity and table name;
+bulk export or AI endpoint. Hosted page-read logs contain the user identity, schema and table name;
 protect these logs and exclude request bodies and callback query strings from ingress logs.
 
 ## Local Docker deployment

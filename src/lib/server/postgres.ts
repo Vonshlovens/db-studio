@@ -7,11 +7,18 @@ import { getTableHeight } from '$lib/editor/table-geometry';
 
 let pool: Pool | undefined;
 
+function approvedSchemas() {
+	const { POSTGRES_SCHEMA: single, POSTGRES_SCHEMAS: list } = env;
+	const schemas = list ? list.split(',').map(name => name.trim()) : [single ?? ''];
+	if ((single && list) || schemas.some(name => !name.trim() || /^(pg_|information_schema$)/i.test(name))) {
+		error(503, 'Configure either one application schema or a list of application schemas.');
+	}
+	return [...new Set(schemas)];
+}
+
 function createPool() {
 	const { POSTGRES_HOST: host, POSTGRES_DATABASE: database, POSTGRES_USER: user, POSTGRES_AUTH_MODE: auth } = env;
-	if (!host || !database || !user || !env.POSTGRES_SCHEMA || /^(pg_|information_schema$)/i.test(env.POSTGRES_SCHEMA)) {
-		error(503, 'Configure a database and one application schema.');
-	}
+	if (!host || !database || !user) error(503, 'Configure a database connection.');
 	const local = env.AUTH_MODE === 'local' && (host.startsWith('/') || ['localhost', '127.0.0.1', '::1'].includes(host));
 	let password: string | (() => Promise<string>);
 	if (auth === 'managed-identity' && env.AUTH_MODE === 'entra' && !host.startsWith('/')) {
@@ -48,12 +55,19 @@ async function read<T>(run: (client: PoolClient) => Promise<T>) {
 }
 
 // Use the same privilege boundary for the map and every page of rows.
-const visible = `n.nspname = $1 AND c.relkind IN ('r','p','v','m') AND NOT c.relispartition
+const visible = `n.nspname::text = $1 AND c.relkind IN ('r','p','v','m') AND NOT c.relispartition
 	AND has_schema_privilege(n.oid, 'USAGE') AND has_table_privilege(c.oid, 'SELECT')`;
 
-export function catalog() {
+export function catalog(requested: string | null) {
+	const approved = approvedSchemas();
+	if (requested !== null && !approved.includes(requested)) error(404, 'Schema unavailable');
 	return read(async client => {
-		const schema = env.POSTGRES_SCHEMA!;
+		const available = await client.query<{ name: string }>(`
+			SELECT nspname::text AS name FROM pg_namespace
+			WHERE nspname::text = ANY($1::text[]) AND has_schema_privilege(oid, 'USAGE')`, [approved]);
+		const schemas = approved.filter(name => available.rows.some(row => row.name === name));
+		const schema = requested ?? schemas[0];
+		if (!schema || !schemas.includes(schema)) error(404, 'Schema unavailable');
 		const { rows } = await client.query(`
 			SELECT c.oid::text AS id, c.relname AS name,
 				(SELECT json_agg(json_build_object('id', a.attnum::text, 'name', a.attname,
@@ -85,7 +99,7 @@ export function catalog() {
 			const column = tables.find(t => t.id === key.from.tableId)?.columns.find(c => c.id === key.from.columnId);
 			if (column) column.constraints.fk = true;
 		}
-		return { schema, tables, relations: keys.rows };
+		return { schemas, schema, tables, relations: keys.rows };
 	});
 }
 
@@ -93,7 +107,8 @@ const quote = (name: string) => `"${name.replaceAll('"', '""')}"`;
 
 export function browse(input: unknown) {
 	if (!input || typeof input !== 'object') error(400, 'Invalid request');
-	const { table, sort, descending, page, filter, column } = input as Record<string, unknown>;
+	const { schema, table, sort, descending, page, filter, column } = input as Record<string, unknown>;
+	if (typeof schema !== 'string' || !approvedSchemas().includes(schema)) error(404, 'Schema unavailable');
 	if (typeof table !== 'string' || typeof sort !== 'string' || typeof descending !== 'boolean' ||
 		typeof page !== 'number' || !Number.isInteger(page) || page < 0 || page > 9999 ||
 		typeof filter !== 'string' || filter.length > 200 || typeof column !== 'string') error(400, 'Invalid request');
@@ -103,7 +118,7 @@ export function browse(input: unknown) {
 				AND k.contype='p' AND a.attnum=ANY(k.conkey)) AS pk
 			FROM pg_class c JOIN pg_namespace n ON n.oid=c.relnamespace JOIN pg_attribute a ON a.attrelid=c.oid
 			WHERE ${visible} AND c.relname::text=$2 AND a.attnum>0 AND NOT a.attisdropped ORDER BY a.attnum`,
-			[env.POSTGRES_SCHEMA, table]);
+			[schema, table]);
 		if (!rows.length) error(404, 'Table unavailable');
 		const names = rows.map(r => r.name);
 		if (!names.includes(column) || (sort && !names.includes(sort))) error(400, 'Unknown column');
@@ -113,7 +128,7 @@ export function browse(input: unknown) {
 		const result = await client.query<(string | null)[]>({
 			rowMode: 'array',
 			text: `SELECT ${names.map(n => `left(${quote(n)}::text, 1025)`).join(', ')}
-				FROM ${quote(env.POSTGRES_SCHEMA!)}.${quote(table)}
+				FROM ${quote(schema)}.${quote(table)}
 				WHERE $1::text = '' OR strpos(lower(${quote(column)}::text),lower($1)) > 0
 				ORDER BY ${order.join(', ')} LIMIT 26 OFFSET $2`,
 			values: [filter, page * 25]

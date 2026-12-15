@@ -37,13 +37,22 @@
 	<header class="flex items-center gap-3 border-b px-4 py-3">
 		<a href="/" class="flex items-center gap-2 font-semibold tracking-tight"><span class="rounded-lg bg-indigo-600 p-2 text-white"><Database size={18} /></span> DB Studio</a>
 		<span class="hidden text-muted-foreground sm:block">/</span>
-		<span class="hidden truncate sm:block">PostgreSQL · {data.schema}</span>
+		<span class="hidden truncate sm:block">PostgreSQL{data.schemas.length === 1 ? ` · ${data.schema}` : ''}</span>
 		<span class="ml-auto flex items-center gap-1.5 rounded-full bg-emerald-500/10 px-2.5 py-1 text-xs font-medium text-emerald-800 dark:text-emerald-300"><LockKeyhole size={13} />Read only</span>
 		{#if data.entra}<form method="POST" action="/auth/logout"><Button type="submit" variant="ghost">Sign out</Button></form>{/if}
 		<ThemeToggle />
 	</header>
 	<div class="flex min-h-0 flex-1 flex-col sm:flex-row">
 		<aside class="grid shrink-0 grid-cols-[auto_1fr] gap-3 border-b bg-muted/30 p-3 sm:flex sm:w-60 sm:flex-col sm:border-r sm:border-b-0">
+			{#if data.schemas.length > 1}
+				<label class="col-span-2 flex items-center gap-3 px-2 text-xs font-medium text-muted-foreground">
+					Schema
+					<select class="h-9 min-w-0 flex-1 truncate rounded-md border bg-background px-2 text-sm text-foreground shadow-sm"
+						value={data.schema} onchange={event => location.assign(`/browse?schema=${encodeURIComponent(event.currentTarget.value)}`)}>
+						{#each data.schemas as schema}<option value={schema}>{schema}</option>{/each}
+					</select>
+				</label>
+			{/if}
 			<Button variant="ghost" aria-current={view === 'map' ? 'page' : undefined} class="justify-start aria-[current=page]:bg-indigo-500/10 aria-[current=page]:text-indigo-700 dark:aria-[current=page]:text-indigo-300" onclick={() => view = 'map'}><Network /> Schema map</Button>
 			<div class="relative"><Search class="absolute top-2.5 left-3 size-4 text-muted-foreground"/><Input class="bg-background pl-9" placeholder="Find a table" aria-label="Find a table" bind:value={search} /></div>
 			<div class="hidden justify-between px-2 text-xs font-medium text-muted-foreground sm:flex">Tables and views <span>{matches.length}</span></div>
@@ -79,7 +88,7 @@
 				</div>
 			{:else if active}
 				<div class="min-h-0 flex-1 flex-col" class:flex={view === 'rows'} class:hidden={view !== 'rows'}>
-					{#key active.id}<Rows table={active} />{/key}
+					{#key active.id}<Rows schema={data.schema} table={active} />{/key}
 				</div>
 				{#if view === 'structure'}
 				<div class="overflow-auto p-5">

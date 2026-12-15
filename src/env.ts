@@ -22,6 +22,7 @@ export const variables = defineEnvVars({
 	POSTGRES_PORT: optional,
 	POSTGRES_DATABASE: optional,
 	POSTGRES_SCHEMA: optional,
+	POSTGRES_SCHEMAS: optional,
 	POSTGRES_USER: optional,
 	POSTGRES_PASSWORD: optional,
 	POSTGRES_IDENTITY_CLIENT_ID: optional

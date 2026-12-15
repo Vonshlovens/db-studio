@@ -4,7 +4,7 @@
 	import { Button } from '$lib/components/ui/button';
 	import { Input } from '$lib/components/ui/input';
 
-	let { table }: { table: Table } = $props();
+	let { schema, table }: { schema: string; table: Table } = $props();
 	let column = $derived(table.columns[0]?.name ?? '');
 	let text = $state('');
 	let filter = $state('');
@@ -18,7 +18,7 @@
 	$effect(() => {
 		void refresh;
 		const controller = new AbortController();
-		const body = JSON.stringify({ table: table.name, column, filter, sort, descending, page });
+		const body = JSON.stringify({ schema, table: table.name, column, filter, sort, descending, page });
 		result = undefined;
 		failure = '';
 		fetch('/api/browse', { method: 'POST', headers: { 'content-type': 'application/json' }, body, signal: controller.signal })
