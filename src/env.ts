@@ -6,6 +6,10 @@ export const variables = defineEnvVars({
 	DATABASE_URL: optional,
 	DATABASE_AUTH_TOKEN: optional,
 	ORIGIN: optional,
+	BROWSER_ONLY: { schema: (value: string | undefined) => {
+		if (value && value !== 'true' && value !== 'false') throw new Error('BROWSER_ONLY must be true or false');
+		return value === 'true';
+	} },
 	AUTH_MODE: optional,
 	ENTRA_TENANT_ID: optional,
 	ENTRA_CLIENT_ID: optional,

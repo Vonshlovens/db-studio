@@ -28,6 +28,7 @@ services:
       <<: *database-environment
       NODE_ENV: production
       ORIGIN: ${ORIGIN:-http://localhost:3000}
+      BROWSER_ONLY: ${BROWSER_ONLY:-false}
       AUTH_MODE: ${AUTH_MODE:-anonymous}
       ENTRA_TENANT_ID: ${ENTRA_TENANT_ID:-}
       ENTRA_CLIENT_ID: ${ENTRA_CLIENT_ID:-}

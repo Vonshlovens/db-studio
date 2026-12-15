@@ -10,6 +10,13 @@ The default `AUTH_MODE=anonymous` is for diagrams only. Leave `POSTGRES_HOST` un
 the browser off. `DATABASE_URL` always points at the diagram store, never PostgreSQL. The live
 map is separate from saved diagrams. Dragging a table only moves it in the current browser view.
 
+Set `BROWSER_ONLY=true` on the application container for a stateless PostgreSQL browser.
+Run the image directly without the Compose migration service, storage mount, `DATABASE_URL`
+or `DATABASE_AUTH_TOKEN`. The root redirects to `/browse`. The diagram editor and API return
+404, even for signed-in users. Existing diagrams are untouched. In this mode `/api/health`
+returns `200 {"status":"ok"}` when the HTTP handler runs. It does not validate settings,
+sign-in or database connectivity. Verify access separately with a signed-in read of `/browse`.
+
 For local development only, use `bun run dev` on loopback, with `AUTH_MODE=local`,
 `POSTGRES_AUTH_MODE=password`, `POSTGRES_HOST=127.0.0.1` or a local Unix socket directory,
 `POSTGRES_DATABASE`, `POSTGRES_SCHEMA`, `POSTGRES_USER` and, when required, `POSTGRES_PASSWORD`.
@@ -29,7 +36,7 @@ For a hosted browser:
    overage claims do not grant group access. Use a single user first. The app checks membership
    at sign-in. Sessions last at most 30 minutes. Rotate the session secret to revoke all sessions.
    Entra diagram ownership uses the tenant and user object IDs, independent of anonymous cookies.
-   Switching modes does not migrate existing diagrams. `/api/health` only checks the diagram store.
+   Switching modes does not migrate existing diagrams. With diagrams enabled, `/api/health` checks the diagram store.
 4. Use `POSTGRES_AUTH_MODE=managed-identity` with an Azure managed identity, and optionally
    `POSTGRES_IDENTITY_CLIENT_ID` for a user-assigned identity. Supply the PostgreSQL server DNS
    name as `POSTGRES_HOST`, plus the database, schema and mapped role name as above. Hosted

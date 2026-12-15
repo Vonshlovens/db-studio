@@ -1,4 +1,5 @@
 import type { Handle } from '@sveltejs/kit/hooks';
+import * as env from '$app/env/private';
 import { access } from '$lib/server/access';
 
 const OWNER_COOKIE = 'db-studio-owner';
@@ -8,12 +9,20 @@ const UUID_PATTERN =
 
 export const handle: Handle = async ({ event, resolve }) => {
 	if (event.url.pathname === '/api/health') return resolve(event);
+	if (env.BROWSER_ONLY) {
+		const route = event.route.id;
+		if (route !== '/' && route !== '/browse' && route !== '/api/browse' &&
+			event.url.pathname !== '/auth/callback' && event.url.pathname !== '/auth/logout') {
+			return new Response('Not found', { status: 404 });
+		}
+		if (!env.POSTGRES_HOST) return new Response('Browser configuration incomplete', { status: 503 });
+	}
 	const gate = await access(event);
 	if (gate) return gate;
 	if (event.locals.browse || event.locals.entra) {
 		event.setHeaders({ 'cache-control': 'private, no-store', 'referrer-policy': 'no-referrer', 'x-frame-options': 'DENY' });
 	}
-	if (event.locals.entra) return resolve(event);
+	if (event.locals.entra || env.BROWSER_ONLY) return resolve(event);
 	const cookieOwnerId = event.cookies.get(OWNER_COOKIE);
 	const ownerId =
 		cookieOwnerId && UUID_PATTERN.test(cookieOwnerId) ? cookieOwnerId : crypto.randomUUID();

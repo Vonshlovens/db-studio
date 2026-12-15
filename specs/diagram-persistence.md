@@ -4,6 +4,9 @@
 
 Persist multiple diagrams per anonymous browser without exposing one visitor's diagrams to another.
 
+In browser-only deployments, the diagram library, editor and persistence API are disabled.
+The live schema map needs no saved diagrams and the health probe makes no database calls.
+
 ## Ownership
 
 - The server assigns each browser an opaque UUID in the `db-studio-owner` cookie.
