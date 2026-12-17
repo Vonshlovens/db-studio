@@ -6,7 +6,7 @@ is_owner() {
 
 connected() {
 	tailscale status --json | jq -e '.BackendState == "Running" and .Self.Online and
-		.CurrentTailnet.MagicDNSSuffix == "taile9a4a6.ts.net" and .Self.Tags == ["tag:db-studio-orb"]' >/dev/null
+		.CurrentTailnet.MagicDNSSuffix == "taile9a4a6.ts.net" and .Self.Tags == ["tag:cwl-beads-orb"]' >/dev/null
 }
 
 sql_environment() {
