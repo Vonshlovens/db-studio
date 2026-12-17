@@ -1,4 +1,5 @@
 .claude/
+.amp/portals/*
 
 node_modules
 

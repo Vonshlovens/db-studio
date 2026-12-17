@@ -1,0 +1,20 @@
+is_owner() {
+	[[ ${AMP_WORKSPACE_ID:-} == b01fbe0c-26cd-4564-91e1-0a8dc3633bf5 &&
+	   ${AMP_PROJECT_ID:-} == c29763c2-87d4-4faa-8049-45ef15622268 &&
+	   ${AMP_USER_ID:-} == user_01M6QNQ6FYJH24WVKNH055PG2D ]]
+}
+
+connected() {
+	tailscale status --json | jq -e '.BackendState == "Running" and .Self.Online and
+		.CurrentTailnet.MagicDNSSuffix == "taile9a4a6.ts.net" and .Self.Tags == ["tag:db-studio-orb"]' >/dev/null
+}
+
+sql_environment() {
+	unset AMP_BD_PASSWORD BEADS_DOLT_SERVER_SOCKET BEADS_DB
+	export BEADS_DIR="$HOME/.local/state/db-studio/.beads"
+	export BEADS_DOLT_SERVER_HOST=beads-work.taile9a4a6.ts.net
+	export BEADS_DOLT_SERVER_PORT=3306
+	export BEADS_DOLT_SERVER_USER=beads_db_studio
+	export BEADS_DOLT_PASSWORD="${DB_STUDIO_BD_PASSWORD:?Missing personal db-studio SQL credential}"
+	unset DB_STUDIO_BD_PASSWORD
+}

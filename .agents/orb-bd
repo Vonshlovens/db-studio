@@ -1,0 +1,24 @@
+#!/usr/bin/env bash
+set -euo pipefail
+
+unset AMP_BD_PASSWORD BEADS_DOLT_PASSWORD
+binary="$HOME/.local/lib/orb-bd"
+case ${1:-} in
+	version|--version|help|--help|-h) unset DB_STUDIO_BD_PASSWORD; exec "$binary" "$@" ;;
+esac
+
+source "$HOME/.local/lib/beads-access"
+if ! is_owner || [[ -z ${DB_STUDIO_BD_PASSWORD:-} ]] || ! connected; then
+	echo 'db-studio Beads requires authorized work Tailscale and SQL access.' >&2
+	exit 1
+fi
+sql_environment
+if [[ ${1:-} == init ]]; then
+	[[ $# == 1 ]] || { echo 'Use plain bd init for db_studio.' >&2; exit 1; }
+	exec bun --no-env-file "$HOME/.local/lib/attach-beads.js" --init
+fi
+if ! jq -e '.dolt_mode == "server" and .dolt_database == "db_studio"' "$BEADS_DIR/metadata.json" >/dev/null; then
+	echo 'Missing db_studio server metadata; refusing local fallback.' >&2
+	exit 1
+fi
+exec "$binary" "$@"

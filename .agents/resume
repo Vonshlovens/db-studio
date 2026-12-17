@@ -1,0 +1,21 @@
+#!/usr/bin/env bash
+set -euo pipefail
+
+source .agents/beads-access
+is_owner || exit 0
+if [[ -z ${DB_STUDIO_TS_CLIENT_ID:-} || -z ${DB_STUDIO_TS_AUDIENCE:-} ]]; then
+	echo 'db-studio: Tailscale federation not configured; Beads unavailable.' >&2
+	exit 0
+fi
+sudo systemctl start tailscaled
+if ! connected; then
+	amp orb id-token --audience "$DB_STUDIO_TS_AUDIENCE" --subject-scope user --ttl-seconds 300 |
+		sudo tailscale up --client-id="$DB_STUDIO_TS_CLIENT_ID?ephemeral=true&preauthorized=true" \
+			--id-token=file:/dev/stdin --advertise-tags=tag:db-studio-orb \
+			--accept-routes=false --exit-node= --shields-up --hostname="db-studio-${AMP_THREAD_ID: -12}" --timeout=8s
+	connected || { echo 'Unexpected db-studio tailnet or tag' >&2; exit 1; }
+fi
+
+# Read the existing project identity. Never initialize or migrate SQL on wake.
+sql_environment
+bun --no-env-file .agents/attach-beads.js
