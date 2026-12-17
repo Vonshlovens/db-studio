@@ -9,13 +9,18 @@ FROM dependencies AS build
 COPY . .
 RUN bun run build
 
-FROM oven/bun:1-slim AS production-dependencies
+FROM oven/bun:1-alpine@sha256:da816670775f4c2b4e990b6b1847cf5540dcdc721a42033dd331ce7a88ba6a3b AS alpine
+
+USER root
+RUN apk upgrade --no-cache
+
+FROM alpine AS production-dependencies
 
 WORKDIR /app
 COPY package.json bun.lock ./
 RUN bun install --frozen-lockfile --production
 
-FROM oven/bun:1-slim AS runtime
+FROM alpine AS runtime
 
 ENV NODE_ENV=production \
 	HOST=0.0.0.0 \
@@ -31,7 +36,6 @@ COPY --chown=bun:bun drizzle ./drizzle
 COPY --chown=bun:bun scripts/migrate.ts ./scripts/migrate.ts
 
 # Pre-creating the mount point gives a new named volume to the unprivileged Bun user.
-USER root
 RUN mkdir -p /data && chown bun:bun /data
 USER bun
 
