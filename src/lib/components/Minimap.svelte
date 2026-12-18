@@ -1,6 +1,9 @@
 <script lang="ts">
 	import type { Table, ViewportState } from '$lib/types';
-	import { minimapToWorld, minimapTransform, panToCenter, tableBounds, viewportBounds } from '$lib/editor/minimap-geometry';
+	import {
+		MINIMAP_WIDTH as mapWidth, MINIMAP_HEIGHT as mapHeight, MINIMAP_INSET,
+		minimapToWorld, minimapTransform, panToCenter, tableBounds, viewportBounds
+	} from '$lib/editor/minimap-geometry';
 
 	let { tables, viewport, width, height, onPan, showGroupColors }: {
 		tables: Table[];
@@ -11,8 +14,6 @@
 		onPan?: (dx: number, dy: number) => void;
 	} = $props();
 
-	const mapWidth = 180;
-	const mapHeight = 120;
 	const visible = $derived(viewportBounds(viewport, width, height));
 	const cards = $derived(tables.map(tableBounds));
 	const transform = $derived(minimapTransform([...cards, visible], mapWidth, mapHeight));
@@ -46,6 +47,8 @@
 <button
 	type="button"
 	class="minimap"
+	style:width="{mapWidth}px"
+	style:--inset="{MINIMAP_INSET}px"
 	aria-label="Schema minimap. Click to center the canvas; use arrow keys to pan."
 	title="Click to navigate · Arrow keys to pan"
 	onclick={navigate}
@@ -69,10 +72,9 @@
 <style>
 	.minimap {
 		position: absolute;
-		right: 12px;
-		bottom: 12px;
-		width: 180px;
-		max-width: calc(100% - 24px);
+		right: var(--inset);
+		bottom: var(--inset);
+		max-width: calc(100% - 2 * var(--inset));
 		padding: 0;
 		border: 1px solid var(--canvas-grid);
 		border-radius: 6px;

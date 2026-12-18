@@ -4,10 +4,12 @@
 	import ThemeToggle from '$lib/components/ThemeToggle.svelte';
 	import { Button } from '$lib/components/ui/button';
 	import { Input } from '$lib/components/ui/input';
+	import { arrangeTables, type Arrangement } from '$lib/editor/auto-layout';
 	import { groupBounds } from '$lib/editor/group-geometry';
 	import { tableBounds } from '$lib/editor/minimap-geometry';
 	import type { TableGroup } from '$lib/types';
 	import { restoreGroups } from './groups';
+	import ArrangeMenu from './ArrangeMenu.svelte';
 	import GroupDialog from './GroupDialog.svelte';
 	import Rows from './Rows.svelte';
 	import type { PageProps } from './$types';
@@ -57,6 +59,41 @@
 		const frame = groupBounds(tables.filter(t => membership.get(t.id) === group).map(tableBounds));
 		const zoom = Math.max(0.1, Math.min(1, (width - 48) / frame.width, (height - 48) / frame.height));
 		viewport = { zoom, x: width / 2 - (frame.x + frame.width / 2) * zoom, y: height / 2 - (frame.y + frame.height / 2) * zoom };
+	}
+
+	let arrangement = $state<Arrangement>('LR');
+	let gap = $state(80);
+	let previous = $state.raw<{
+		positions: typeof positions;
+		viewport: typeof viewport;
+		arrangement: Arrangement;
+		gap: number;
+	} | null>(null);
+
+	function arrange(layout: Arrangement, spacing: number) {
+		const next = arrangeTables(tables, data.relations, layout, spacing, width, height);
+		// Reapplying an unchanged layout must not discard the last manual arrangement.
+		if (layout === arrangement && spacing === gap && viewport.zoom === next.viewport.zoom &&
+			viewport.x === next.viewport.x && viewport.y === next.viewport.y &&
+			tables.every(({ id, position }) => position.x === next.positions[id].x && position.y === next.positions[id].y)) return;
+
+		previous = { positions, viewport, arrangement, gap };
+		arrangement = layout;
+		gap = spacing;
+		positions = next.positions;
+		viewport = next.viewport;
+	}
+
+	function undoArrange() {
+		if (!previous) return;
+		({ positions, viewport, arrangement, gap } = previous);
+		previous = null;
+	}
+
+	function resetView() {
+		viewport = { x: 0, y: 0, zoom: 1 };
+		positions = {};
+		previous = null;
 	}
 
 	function open(id: string) {
@@ -126,11 +163,14 @@
 				{#if view === 'map'}
 					<span class="hidden text-xs text-muted-foreground lg:block">Select a table to browse rows</span>
 					<Button variant="outline" size="sm" class="max-md:mr-auto" disabled={!tables.length} onclick={() => dialog.show()}><FolderPlus /> New group</Button>
+					{#if tables.length}
+						<ArrangeMenu {arrangement} {gap} onArrange={arrange} onUndo={previous ? undoArrange : undefined} />
+					{/if}
 					<div class="flex items-center gap-1 rounded-lg border p-0.5">
 						<Button variant="ghost" size="icon-sm" aria-label="Zoom out" onclick={() => zoom(0.8, width/2, height/2)}><Minus /></Button>
 						<span class="w-11 text-center text-xs tabular-nums">{Math.round(viewport.zoom*100)}%</span>
 						<Button variant="ghost" size="icon-sm" aria-label="Zoom in" onclick={() => zoom(1.25, width/2, height/2)}><Plus /></Button>
-						<Button variant="ghost" size="icon-sm" aria-label="Reset view" title="Reset view" onclick={() => { viewport = { x: 0, y: 0, zoom: 1 }; positions = {}; }}><RotateCcw /></Button>
+						<Button variant="ghost" size="icon-sm" aria-label="Reset view" title="Reset view" onclick={resetView}><RotateCcw /></Button>
 					</div>
 				{:else}
 					<Button variant={view === 'rows' ? 'secondary' : 'ghost'} size="sm" onclick={() => view = 'rows'}><Table2 /> Rows</Button>

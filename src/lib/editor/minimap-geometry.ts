@@ -1,6 +1,10 @@
 import type { Position, Table, ViewportState } from '$lib/types';
 import { getTableHeight, TABLE_WIDTH } from './table-geometry';
 
+export const MINIMAP_WIDTH = 180;
+export const MINIMAP_HEIGHT = 120;
+export const MINIMAP_INSET = 12;
+
 export interface Bounds extends Position {
 	width: number;
 	height: number;

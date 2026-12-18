@@ -4,6 +4,14 @@
 
 Automatically arrange tables on the canvas using predefined algorithms to reduce manual organization effort.
 
+## PostgreSQL schema map
+
+- **Auto arrange** lays out all tables and views in the current schema. It is available only on a nonempty map. The initial catalog layout stays unchanged until requested.
+- Use the adjacent menu to apply a different layout or spacing (compact, standard, spacious). The default follows foreign keys from referenced tables to their children, left to right. Top to bottom and an alphabetical grid are also available.
+- Use actual card heights. Keep connected tables together, pack disconnected sets and standalone tables into rows, and frame the result at up to 100% zoom within the map's zoom limits. Cycles, self-references and composite keys must not duplicate or hide tables.
+- Keep manual dragging, navigation, selection, colors and sidebar order intact. Undo restores the previous positions and viewport. Reset view restores the original catalog layout and clears undo.
+- Like dragging, this is local to the open map. No database writes, saved diagrams, or grouping data are required. Group-based layout, partial layout and the other editor features below are separate work.
+
 ## Layout Algorithms
 
 ### Snowflake
