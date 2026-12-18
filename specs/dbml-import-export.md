@@ -24,7 +24,9 @@ Allow users to import existing DBML schemas and export modified schemas back to 
 
 - Display syntax errors with line numbers
 - Highlight problematic sections
-- Allow partial import of valid portions (with warning)
+- Preview table and relation counts and line-numbered diagnostics before applying an import.
+- Block syntax errors and imports with no tables. Allow unresolved references only after reviewing warnings.
+- Require explicit confirmation before replacing the current schema and layout. Editing or cancelling a preview must leave the diagram unchanged.
 
 ## Export
 

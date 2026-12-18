@@ -31,7 +31,7 @@
 		type SaveAttemptResult
 	} from '$lib/editor/async-control';
 	import { schemaStore } from '$lib/stores/schema.svelte';
-	import type { Table } from '$lib/types';
+	import type { ParseResult, Table } from '$lib/types';
 
 	type LoadState = 'loading' | 'loaded' | 'error';
 	type SaveState = 'saved' | 'dirty' | 'saving' | 'error';
@@ -61,7 +61,9 @@
 	let dbmlOpen = $state(false);
 	let dbmlMode = $state<'import' | 'export'>('import');
 	let dbmlText = $state('');
-	let dbmlErrors = $state<string[]>([]);
+	let preview = $state.raw<ParseResult | null>(null);
+	const blocked = $derived(!preview?.schema?.tables.length || preview.errors.some(issue => issue.type === 'error'));
+	const replacing = $derived(schemaStore.tables.length > 0);
 	let copyFeedback = $state('Copy to clipboard');
 
 	$effect(() => {
@@ -314,33 +316,31 @@
 	function openImport() {
 		dbmlMode = 'import';
 		dbmlText = '';
-		dbmlErrors = [];
+		preview = null;
 		dbmlOpen = true;
 	}
 
 	function openExport() {
 		dbmlMode = 'export';
 		dbmlText = generateDBML(schemaStore.schema);
-		dbmlErrors = [];
+		preview = null;
 		copyFeedback = 'Copy to clipboard';
 		dbmlOpen = true;
 	}
 
 	function importDBML() {
-		const result = parseDBML(dbmlText);
-		dbmlErrors = result.errors.map((error) => `Line ${error.line}: ${error.message}`);
-		if (result.schema) {
-			schemaStore.importParseResult(result);
-			dbmlOpen = false;
-		}
+		if (!preview || blocked) return;
+		schemaStore.importParseResult(preview);
+		dbmlOpen = false;
 	}
 
 	async function handleDBMLFile(event: Event) {
 		const input = event.currentTarget as HTMLInputElement;
 		const file = input.files?.[0];
 		if (!file) return;
-		dbmlText = await file.text();
-		dbmlErrors = [];
+		const text = await file.text();
+		if (!input.isConnected || input.files?.[0] !== file) return;
+		dbmlText = text;
 		input.value = '';
 	}
 
@@ -527,51 +527,85 @@
 {/if}
 
 <Dialog.Root bind:open={dbmlOpen}>
-	<Dialog.Content class="max-h-[90vh] sm:max-w-2xl">
+	<Dialog.Content class="max-h-[90dvh] overflow-y-auto sm:max-w-2xl">
 		<Dialog.Header>
-			<Dialog.Title>{dbmlMode === 'import' ? 'Import DBML' : 'Export DBML'}</Dialog.Title>
+			<Dialog.Title>{preview ? 'Review DBML import' : dbmlMode === 'import' ? 'Import DBML' : 'Export DBML'}</Dialog.Title>
 			<Dialog.Description>
-				{dbmlMode === 'import'
-					? 'Paste DBML below or choose a .dbml file. Importing replaces the current schema.'
-					: 'Copy or download a DBML representation of the current schema.'}
+				{#if preview}
+					{#if blocked}Fix the source before importing. Your diagram is unchanged.
+					{:else if replacing}This will replace the schema and layout in “{diagramName}” and autosave the result.
+					{:else}Check the tables and relationships before importing into “{diagramName}”.{/if}
+				{:else if dbmlMode === 'import'}Paste DBML or choose a .dbml file. You’ll review it before importing.
+				{:else}Copy or download a DBML representation of the current schema.{/if}
 			</Dialog.Description>
 		</Dialog.Header>
 
-		<div class="space-y-3 py-2">
-			{#if dbmlMode === 'import'}
-				<label class="flex items-center justify-between gap-3 text-sm font-medium" for="dbml-file">
-					<span>DBML source</span>
-					<Input
-						id="dbml-file"
-						type="file"
-						accept=".dbml,text/plain"
-						class="h-8 max-w-64 py-1 text-xs"
-						onchange={handleDBMLFile}
-					/>
-				</label>
-			{/if}
-			<Textarea
-				bind:value={dbmlText}
-				readonly={dbmlMode === 'export'}
-				placeholder={'Table users {\n  id int [pk]\n}'}
-				class="min-h-80 resize-y font-mono text-xs leading-5"
-				aria-label={dbmlMode === 'import' ? 'DBML to import' : 'Exported DBML'}
-			/>
-			{#if dbmlErrors.length > 0}
-				<div class="max-h-28 overflow-y-auto rounded-md border border-destructive/30 bg-destructive/5 p-3" role="alert">
-					{#each dbmlErrors as error}
-						<p class="text-xs text-destructive">{error}</p>
-					{/each}
-				</div>
-			{/if}
-		</div>
+		{#if preview}
+			{@const tables = preview.schema?.tables ?? []}
+			{@const count = preview.schema?.relations.length ?? 0}
+			<div class="min-w-0 space-y-3" aria-live="polite">
+				{#if tables.length}
+					<div class="rounded-lg border">
+						<p class="rounded-t-lg bg-muted px-4 py-2.5 font-medium">
+							{tables.length} {tables.length === 1 ? 'table' : 'tables'} · {count} {count === 1 ? 'relationship' : 'relationships'}
+						</p>
+						<ul class="max-h-48 divide-y overflow-y-auto">
+							{#each tables as table}
+								<li class="flex items-center justify-between gap-3 px-4 py-2">
+									<span class="truncate font-mono text-xs" title={table.name}>{table.name}</span>
+									<span class="shrink-0 text-xs text-muted-foreground">{table.columns.length} {table.columns.length === 1 ? 'column' : 'columns'}</span>
+								</li>
+							{/each}
+						</ul>
+					</div>
+				{/if}
+				{#if preview.errors.length || !tables.length}
+					<div role="alert" class={['max-h-40 space-y-2 overflow-y-auto rounded-lg border p-3 text-sm break-words',
+						blocked ? 'border-destructive/30 bg-destructive/5 text-destructive' : 'border-amber-500/40 bg-amber-500/10 text-amber-900 dark:text-amber-200']}>
+						{#if !tables.length}<p>No tables found. Include at least one table.</p>{/if}
+						{#each preview.errors as issue}
+							<p><strong>{issue.type === 'error' ? 'Error' : 'Warning'} on line {issue.line}:</strong> {issue.message}</p>
+						{/each}
+					</div>
+				{/if}
+			</div>
+		{:else}
+			<div class="space-y-3 py-2">
+				{#if dbmlMode === 'import'}
+					<label class="flex items-center justify-between gap-3 text-sm font-medium" for="dbml-file">
+						<span>DBML source</span>
+						<Input
+							id="dbml-file"
+							type="file"
+							accept=".dbml,text/plain"
+							class="h-8 max-w-64 py-1 text-xs"
+							onchange={handleDBMLFile}
+						/>
+					</label>
+				{/if}
+				<Textarea
+					bind:value={dbmlText}
+					readonly={dbmlMode === 'export'}
+					placeholder={'Table users {\n  id int [pk]\n}'}
+					class="h-[42dvh] max-h-96 resize-y font-mono text-xs leading-5"
+					aria-label={dbmlMode === 'import' ? 'DBML to import' : 'Exported DBML'}
+				/>
+			</div>
+		{/if}
 
 		<Dialog.Footer>
-			<Button variant="outline" onclick={() => dbmlOpen = false}>Close</Button>
-			{#if dbmlMode === 'import'}
-				<Button disabled={!dbmlText.trim()} onclick={importDBML}>
+			<Button variant="ghost" onclick={() => dbmlOpen = false}>{dbmlMode === 'import' ? 'Cancel' : 'Close'}</Button>
+			{#if preview}
+				<Button variant="outline" onclick={() => preview = null}>Edit source</Button>
+				{#if !blocked}
+					<Button variant={replacing ? 'destructive' : 'default'} onclick={importDBML}>
+						{replacing ? 'Replace schema' : 'Import schema'}
+					</Button>
+				{/if}
+			{:else if dbmlMode === 'import'}
+				<Button disabled={!dbmlText.trim()} onclick={() => preview = parseDBML(dbmlText)}>
 					<FileInput data-icon="inline-start" />
-					Import schema
+					Preview import
 				</Button>
 			{:else}
 				<Button variant="outline" onclick={downloadDBML}>

@@ -108,16 +108,12 @@ export class DBMLParser {
 				}
 			} else if (this.matchKeyword('Ref')) {
 				this.parseRefStatement();
-			} else if (this.matchKeyword('TableGroup')) {
+			} else if (this.matchKeyword('TableGroup') || this.matchKeyword('Enum') || this.matchKeyword('Project')) {
+				this.addWarning(`${this.parseIdentifier()} blocks are not imported.`);
 				this.skipUntilOpeningBrace();
-				this.skipUntilBlockEnd();
-			} else if (this.matchKeyword('Enum')) {
-				this.skipUntilOpeningBrace();
-				this.skipUntilBlockEnd();
-			} else if (this.matchKeyword('Project')) {
-				this.skipUntilOpeningBrace();
-				this.skipUntilBlockEnd();
+				if (this.peek() === '{') this.skipUntilBlockEnd();
 			} else {
+				this.addWarning('Unrecognized DBML. This line will be skipped.');
 				this.skipLine();
 			}
 		}
@@ -180,6 +176,7 @@ export class DBMLParser {
 			}
 
 			if (this.matchKeyword('indexes') && /^\s*\{/.test(this.input.substring(this.pos + 7))) {
+				this.addWarning(`Indexes on ${name} will be skipped.`);
 				this.advance(7);
 				this.skipWhitespace();
 				if (this.peek() === '{') this.skipUntilBlockEnd();
@@ -187,6 +184,7 @@ export class DBMLParser {
 			}
 
 			if (this.matchKeyword('note') && /^\s*[:{]/.test(this.input.substring(this.pos + 4))) {
+				this.addWarning(`The note on ${name} will be skipped.`);
 				this.advance(4);
 				this.skipWhitespace();
 				if (this.peek() === '{') this.skipUntilBlockEnd();
@@ -217,10 +215,11 @@ export class DBMLParser {
 		const name = this.parseIdentifier();
 		if (!name) {
 			this.addError('Expected column name');
+			this.skipLine();
 			return null;
 		}
 
-		this.skipWhitespace();
+		this.skipSpaces();
 
 		// Parse type
 		const type = this.parseType();
@@ -498,7 +497,7 @@ export class DBMLParser {
 			const toTable = tablesByName.get(pending.toTable);
 			if (!fromTable || !toTable) {
 				this.addWarning(
-					`Unknown table in relationship ${pending.fromTable}.${pending.fromColumn} -> ${pending.toTable}.${pending.toColumn}`,
+					`Unknown table. Skipping ${pending.fromTable}.${pending.fromColumn} → ${pending.toTable}.${pending.toColumn}.`,
 					pending.line,
 					pending.column
 				);
@@ -509,7 +508,7 @@ export class DBMLParser {
 			const toColumn = toTable.columns.find((column) => column.name === pending.toColumn);
 			if (!fromColumn || !toColumn) {
 				this.addWarning(
-					`Unknown column in relationship ${pending.fromTable}.${pending.fromColumn} -> ${pending.toTable}.${pending.toColumn}`,
+					`Unknown column. Skipping ${pending.fromTable}.${pending.fromColumn} → ${pending.toTable}.${pending.toColumn}.`,
 					pending.line,
 					pending.column
 				);
@@ -653,6 +652,9 @@ export class DBMLParser {
 				depth++;
 			} else if (this.peek() === '}') {
 				depth--;
+			} else if (this.peek() === '\n') {
+				this.line++;
+				this.column = 0;
 			}
 			this.advance(1);
 		}

@@ -17,6 +17,26 @@ function relationKey(schema: NonNullable<ReturnType<typeof parseDBML>['schema']>
 }
 
 describe('DBML parser relations', () => {
+	it('reports the source line for an omitted relationship after a skipped block', () => {
+		const result = parseDBML(`Table orders {
+  indexes {
+    customer_id
+  }
+  customer_id int [ref: > customers.id]
+}`);
+		expect(result.schema?.relations).toEqual([]);
+		expect(result.errors).toMatchObject([
+			{ type: 'warning', line: 2 },
+			{ type: 'warning', line: 5, message: expect.stringContaining('customers.id') }
+		]);
+	});
+
+	it('reports invalid columns without swallowing the next valid column', () => {
+		const result = parseDBML('Table orders {\n  @bad\n  missing_type\n  id int\n}');
+		expect(result.errors).toMatchObject([{ type: 'error', line: 2 }, { type: 'error', line: 3 }]);
+		expect(result.schema?.tables[0].columns.map(c => c.name)).toEqual(['id']);
+	});
+
 	it('extracts inline ref constraints from sample DBML', () => {
 		const result = parseDBML(sampleDBML);
 		expect(result.schema).not.toBeNull();
