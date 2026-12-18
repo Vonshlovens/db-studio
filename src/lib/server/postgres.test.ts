@@ -19,3 +19,14 @@ it.each([['shop', ''], ['', 'shop, reports']])('requires approved names for both
 	}
 	expect(() => browse({})).toThrow(expect.objectContaining({ status: 404 }));
 });
+
+it('rejects malformed filters before connecting to PostgreSQL', () => {
+	config.POSTGRES_SCHEMA = 'shop';
+	config.POSTGRES_SCHEMAS = '';
+	const request = { schema: 'shop', table: 'orders', sort: '', descending: false, page: 0 };
+	const valid = { column: 'id', operator: 'equals', value: '12' };
+	for (const filters of [null, [null], [valid, { ...valid, operator: 'invalid' }],
+		[{ ...valid, value: 'x'.repeat(201) }], Array(33).fill(valid)]) {
+		expect(() => browse({ ...request, filters })).toThrow(expect.objectContaining({ status: 400 }));
+	}
+});

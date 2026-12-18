@@ -1,4 +1,7 @@
 <script lang="ts">
+	import { goto } from '$app/navigation';
+	import { page } from '$app/state';
+	import type { Filter, RowQuery } from '$lib/browse';
 	import { Database, LockKeyhole, Network, Table2, Columns3, Search, ArrowUpRight, Minus, Plus, RotateCcw, FolderPlus, ChevronRight, Pencil, Scan, Settings } from '@lucide/svelte';
 	import Canvas from '$lib/components/Canvas.svelte';
 	import ThemeToggle from '$lib/components/ThemeToggle.svelte';
@@ -16,8 +19,15 @@
 
 	let { data }: PageProps = $props();
 	let search = $state('');
-	let selected = $state('');
-	let view = $state<'map' | 'rows' | 'structure'>('map');
+	type View = 'map' | 'rows' | 'structure';
+	const initial: RowQuery = { filters: [], sort: '', descending: false, page: 0 };
+	// Keep database values in this page's memory, never in the URL or serialized history.
+	const visits = new Map<string, { id: string; view: View; query: RowQuery }>();
+	const remembered = new Map<string, RowQuery>();
+	const visit = $derived(visits.get(page.state.browseVisit ?? ''));
+	const selected = $derived(visit?.id ?? '');
+	const view = $derived(visit?.view ?? 'map');
+	const query = $derived(visit?.query ?? initial);
 	let viewport = $state({ x: 0, y: 0, zoom: 1 });
 	let positions = $state<Record<string, { x: number; y: number }>>({});
 	let dialog: GroupDialog;
@@ -30,9 +40,13 @@
 	let width = $state(0);
 	let height = $state(0);
 	const active = $derived(tables.find(t => t.id === selected));
-	const matches = $derived(data.tables.filter(t => t.name.toLowerCase().includes(search.toLowerCase())));
+	const term = $derived(search.trim().toLowerCase());
+	const matches = $derived(data.tables.flatMap(table => {
+		const columns = term ? table.columns.filter(c => c.name.toLowerCase().includes(term)).map(c => c.name) : [];
+		return table.name.toLowerCase().includes(term) || columns.length ? [{ table, columns }] : [];
+	}));
 	const sections = $derived([...groups, undefined].map(group => ({
-		group, members: matches.filter(t => membership.get(t.id) === group)
+		group, members: matches.filter(({ table }) => membership.get(table.id) === group)
 	})).filter(section => section.members.length));
 
 	$effect(() => {
@@ -96,9 +110,19 @@
 		previous = null;
 	}
 
-	function open(id: string) {
-		selected = id;
-		view = 'rows';
+	$effect(() => {
+		if (selected) remembered.set(selected, query);
+	});
+
+	function navigate(next: View, id = selected, rows = query) {
+		if (next === view && id === selected && rows === query) return;
+		const browseVisit = crypto.randomUUID();
+		visits.set(browseVisit, { id, view: next, query: rows });
+		void goto(page.url.href, { shallow: true, state: { browseVisit } });
+	}
+
+	function open(id: string, filters?: Filter[]) {
+		navigate('rows', id, filters ? { ...initial, filters } : remembered.get(id) ?? initial);
 	}
 
 	function zoom(factor: number, x: number, y: number) {
@@ -130,8 +154,8 @@
 					</select>
 				</label>
 			{/if}
-			<Button variant="ghost" aria-current={view === 'map' ? 'page' : undefined} class="justify-start aria-[current=page]:bg-indigo-500/10 aria-[current=page]:text-indigo-700 dark:aria-[current=page]:text-indigo-300" onclick={() => view = 'map'}><Network /> Schema map</Button>
-			<div class="relative"><Search class="absolute top-2.5 left-3 size-4 text-muted-foreground"/><Input class="bg-background pl-9" placeholder="Find a table" aria-label="Find a table" bind:value={search} /></div>
+			<Button variant="ghost" aria-current={view === 'map' ? 'page' : undefined} class="justify-start aria-[current=page]:bg-indigo-500/10 aria-[current=page]:text-indigo-700 dark:aria-[current=page]:text-indigo-300" onclick={() => navigate('map')}><Network /> Schema map</Button>
+			<div class="relative min-w-0"><Search class="absolute top-2.5 left-3 size-4 text-muted-foreground"/><Input type="search" class="bg-background pl-9" placeholder="Find table or column" aria-label="Find table or column" bind:value={search} /></div>
 			<div class="hidden justify-between px-2 text-xs font-medium text-muted-foreground sm:flex">Tables and views <span>{matches.length}</span></div>
 			{#if storageFailed}<p role="status" class="col-span-2 px-2 text-xs text-muted-foreground">Browser storage unavailable. Group changes last until reload.</p>{/if}
 			<nav class="col-span-2 flex gap-1 overflow-auto sm:flex-col" aria-label="Tables">
@@ -150,11 +174,16 @@
 						<span class="self-center px-2 py-2 text-xs font-medium text-muted-foreground sm:self-start">Ungrouped</span>
 					{/if}
 					{#if expanded}
-						{#each members as t}
-							<Button class="justify-start aria-[current=page]:bg-indigo-500/10 {group ? 'sm:pl-6' : ''}" title={t.name} aria-current={active?.id === t.id && view !== 'map' ? 'page' : undefined} variant="ghost" onclick={() => open(t.id)}><Table2 color={group?.color ?? 'var(--muted-foreground)'}/><span class="truncate">{t.name}</span></Button>
+						{#each members as { table: t, columns }}
+							<Button class="h-auto min-h-9 justify-start py-2 text-left aria-[current=page]:bg-indigo-500/10 {group ? 'sm:pl-6' : ''}" title={[t.name, ...columns].join('\n')} aria-current={active?.id === t.id && view !== 'map' ? 'page' : undefined} variant="ghost" onclick={() => open(t.id)}>
+								<Table2 color={group?.color ?? 'var(--muted-foreground)'}/>
+								<span class="min-w-0"><span class="block truncate">{t.name}</span>
+									{#if columns.length}<span class="block truncate font-mono text-xs text-muted-foreground">{columns.join(', ')}</span>{/if}
+								</span>
+							</Button>
 						{/each}
 					{/if}
-				{:else}<p class="px-2 text-muted-foreground">No tables found</p>{/each}
+				{:else}<p class="px-2 text-muted-foreground">No tables or columns found</p>{/each}
 			</nav>
 		</aside>
 		<main class="flex min-h-0 min-w-0 flex-1 flex-col">
@@ -173,8 +202,8 @@
 						<Button variant="ghost" size="icon-sm" aria-label="Reset view" title="Reset view" onclick={resetView}><RotateCcw /></Button>
 					</div>
 				{:else}
-					<Button variant={view === 'rows' ? 'secondary' : 'ghost'} size="sm" onclick={() => view = 'rows'}><Table2 /> Rows</Button>
-					<Button variant={view === 'structure' ? 'secondary' : 'ghost'} size="sm" onclick={() => view = 'structure'}><Columns3 /> Structure</Button>
+					<Button variant={view === 'rows' ? 'secondary' : 'ghost'} size="sm" onclick={() => navigate('rows')}><Table2 /> Rows</Button>
+					<Button variant={view === 'structure' ? 'secondary' : 'ghost'} size="sm" onclick={() => navigate('structure')}><Columns3 /> Structure</Button>
 				{/if}
 			</div>
 			{#if !tables.length}
@@ -188,7 +217,10 @@
 				</div>
 			{:else if active}
 				<div class="min-h-0 flex-1 flex-col" class:flex={view === 'rows'} class:hidden={view !== 'rows'}>
-					{#key active.id}<Rows schema={data.schema} table={active} />{/key}
+					{#key active.id}
+						<Rows schema={data.schema} table={active} {tables} relations={data.relations} {query}
+							onOpen={open} onChange={rows => navigate('rows', selected, rows)} />
+					{/key}
 				</div>
 				{#if view === 'structure'}
 				<div class="overflow-auto p-5">

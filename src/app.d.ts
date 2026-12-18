@@ -9,7 +9,9 @@ declare global {
 			entra: boolean;
 		}
 		// interface PageData {}
-		// interface PageState {}
+		interface PageState {
+			browseVisit?: string;
+		}
 		// interface Platform {}
 	}
 }

@@ -65,6 +65,13 @@ boundaries. A person who can read data can also copy it. There is no raw SQL, Po
 bulk export or AI endpoint. Hosted page-read logs contain the user identity, schema and table name;
 protect these logs and exclude request bodies and callback query strings from ingress logs.
 
+Search matches table and column names in the current schema. Rows supports case-insensitive
+Contains, exact case-sensitive Equals, Is empty (zero-length text) and Is NULL. A linked key
+opens the referenced table using exact matches on all key columns. NULL and values beyond the
+200-character filter limit are not linked. The browser remembers applied filters, sorting and
+pagination per table while browsing this schema. Back and Forward revisit previous views.
+Filter values stay out of URLs and browser history storage. Reloading starts a fresh map.
+
 ## Local Docker deployment
 
 Requirements: Docker Engine with the Compose v2 plugin.

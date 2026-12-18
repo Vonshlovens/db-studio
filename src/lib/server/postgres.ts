@@ -2,7 +2,8 @@ import * as env from '$app/env/private';
 import { error } from '@sveltejs/kit';
 import { ManagedIdentityCredential } from '@azure/identity';
 import { Pool, type PoolClient } from 'pg';
-import type { Relation, Table } from '$lib/types';
+import { filterLimit, operators, type ForeignKeyPart } from '$lib/browse';
+import type { Table } from '$lib/types';
 import { getTableHeight } from '$lib/editor/table-geometry';
 
 let pool: Pool | undefined;
@@ -78,8 +79,8 @@ export function catalog(requested: string | null) {
 				ARRAY(SELECT i.relname::text FROM pg_index x JOIN pg_class i ON i.oid=x.indexrelid
 					WHERE x.indrelid=c.oid ORDER BY i.relname) AS indexes
 			FROM pg_class c JOIN pg_namespace n ON n.oid=c.relnamespace WHERE ${visible} ORDER BY c.relname`, [schema]);
-		const keys = await client.query<Relation>(`
-			SELECT k.oid::text || ':' || p.i AS id, 'many-to-one' AS type,
+		const keys = await client.query<ForeignKeyPart>(`
+			SELECT k.oid::text || ':' || p.i AS id, k.oid::text AS "constraintId", 'many-to-one' AS type,
 				json_build_object('tableId', k.conrelid::text, 'columnId', k.conkey[p.i]::text) AS "from",
 				json_build_object('tableId', k.confrelid::text, 'columnId', k.confkey[p.i]::text) AS "to"
 			FROM pg_constraint k, generate_subscripts(k.conkey, 1) p(i)
@@ -107,11 +108,13 @@ const quote = (name: string) => `"${name.replaceAll('"', '""')}"`;
 
 export function browse(input: unknown) {
 	if (!input || typeof input !== 'object') error(400, 'Invalid request');
-	const { schema, table, sort, descending, page, filter, column } = input as Record<string, unknown>;
+	const { schema, table, sort, descending, page, filters } = input as Record<string, unknown>;
 	if (typeof schema !== 'string' || !approvedSchemas().includes(schema)) error(404, 'Schema unavailable');
 	if (typeof table !== 'string' || typeof sort !== 'string' || typeof descending !== 'boolean' ||
 		typeof page !== 'number' || !Number.isInteger(page) || page < 0 || page > 9999 ||
-		typeof filter !== 'string' || filter.length > 200 || typeof column !== 'string') error(400, 'Invalid request');
+		!Array.isArray(filters) || filters.length > 32 || filters.some(f =>
+			typeof f?.column !== 'string' || !operators.includes(f.operator) ||
+			typeof f.value !== 'string' || f.value.length > filterLimit)) error(400, 'Invalid request');
 	return read(async client => {
 		const { rows } = await client.query<{ name: string; pk: boolean }>(`
 			SELECT a.attname AS name, EXISTS (SELECT FROM pg_constraint k WHERE k.conrelid=c.oid
@@ -121,7 +124,17 @@ export function browse(input: unknown) {
 			[schema, table]);
 		if (!rows.length) error(404, 'Table unavailable');
 		const names = rows.map(r => r.name);
-		if (!names.includes(column) || (sort && !names.includes(sort))) error(400, 'Unknown column');
+		if (sort && !names.includes(sort)) error(400, 'Unknown column');
+		const values: (number | string)[] = [page * 25];
+		const conditions = filters.map(({ column, operator, value }) => {
+			if (!names.includes(column)) error(400, 'Unknown column');
+			const field = `${quote(column)}::text`;
+			if (operator === 'null') return `${field} IS NULL`;
+			if (operator === 'empty') return `${field} = ''`;
+			const param = `$${values.push(value)}`;
+			if (operator === 'equals') return `${field} COLLATE "C" = ${param}`;
+			return `strpos(lower(${field}), lower(${param})) > 0`;
+		});
 		const order = rows.filter(r => r.pk && r.name !== sort).map(r => quote(r.name));
 		if (sort) order.unshift(`${quote(sort)} ${descending ? 'DESC' : 'ASC'}`);
 		if (!order.length) order.push(`${quote(names[0])}::text`);
@@ -129,9 +142,9 @@ export function browse(input: unknown) {
 			rowMode: 'array',
 			text: `SELECT ${names.map(n => `left(${quote(n)}::text, 1025)`).join(', ')}
 				FROM ${quote(schema)}.${quote(table)}
-				WHERE $1::text = '' OR strpos(lower(${quote(column)}::text),lower($1)) > 0
-				ORDER BY ${order.join(', ')} LIMIT 26 OFFSET $2`,
-			values: [filter, page * 25]
+				${conditions.length ? `WHERE ${conditions.join(' AND ')}` : ''}
+				ORDER BY ${order.join(', ')} LIMIT 26 OFFSET $1`,
+			values
 		});
 		return { names, rows: result.rows.slice(0,25), more: result.rows.length > 25 && page < 9999 };
 	});
