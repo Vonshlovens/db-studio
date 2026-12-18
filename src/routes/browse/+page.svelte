@@ -1,9 +1,14 @@
 <script lang="ts">
-	import { Database, LockKeyhole, Network, Table2, Columns3, Search, ArrowUpRight, Minus, Plus, RotateCcw } from '@lucide/svelte';
+	import { Database, LockKeyhole, Network, Table2, Columns3, Search, ArrowUpRight, Minus, Plus, RotateCcw, FolderPlus, ChevronRight, Pencil, Scan } from '@lucide/svelte';
 	import Canvas from '$lib/components/Canvas.svelte';
 	import ThemeToggle from '$lib/components/ThemeToggle.svelte';
 	import { Button } from '$lib/components/ui/button';
 	import { Input } from '$lib/components/ui/input';
+	import { groupBounds } from '$lib/editor/group-geometry';
+	import { tableBounds } from '$lib/editor/minimap-geometry';
+	import type { TableGroup } from '$lib/types';
+	import { restoreGroups } from './groups';
+	import GroupDialog from './GroupDialog.svelte';
 	import Rows from './Rows.svelte';
 	import type { PageProps } from './$types';
 
@@ -13,12 +18,46 @@
 	let view = $state<'map' | 'rows' | 'structure'>('map');
 	let viewport = $state({ x: 0, y: 0, zoom: 1 });
 	let positions = $state<Record<string, { x: number; y: number }>>({});
-	const colors = ['#6480db', '#1ca48f', '#9a72d7', '#d38a3e', '#cf7193', '#5198bd'];
-	const tables = $derived(data.tables.map((t, i) => ({ ...t, color: colors[i % colors.length], position: positions[t.id] ?? t.position })));
+	let dialog: GroupDialog;
+	let groups = $state.raw<TableGroup[]>([]);
+	let collapsed = $state<Record<string, boolean>>({});
+	let storageFailed = $state(false);
+	const storageKey = $derived(`db-studio:groups:${data.mapKey}`);
+	const membership = $derived(new Map(groups.flatMap(g => g.tableIds.map(id => [id, g] as const))));
+	const tables = $derived(data.tables.map(t => ({ ...t, color: membership.get(t.id)?.color, position: positions[t.id] ?? t.position })));
 	let width = $state(0);
 	let height = $state(0);
 	const active = $derived(tables.find(t => t.id === selected));
-	const matches = $derived(tables.filter(t => t.name.toLowerCase().includes(search.toLowerCase())));
+	const matches = $derived(data.tables.filter(t => t.name.toLowerCase().includes(search.toLowerCase())));
+	const sections = $derived([...groups, undefined].map(group => ({
+		group, members: matches.filter(t => membership.get(t.id) === group)
+	})).filter(section => section.members.length));
+
+	$effect(() => {
+		try {
+			groups = restoreGroups(JSON.parse(localStorage.getItem(storageKey) ?? '[]'), data.tables.map(t => t.id));
+			storageFailed = false;
+		} catch {
+			groups = [];
+			storageFailed = true;
+		}
+	});
+
+	function updateGroups(next: TableGroup[]) {
+		groups = next;
+		try {
+			localStorage.setItem(storageKey, JSON.stringify(groups));
+			storageFailed = false;
+		} catch {
+			storageFailed = true;
+		}
+	}
+
+	function focusGroup(group: TableGroup) {
+		const frame = groupBounds(tables.filter(t => membership.get(t.id) === group).map(tableBounds));
+		const zoom = Math.max(0.1, Math.min(1, (width - 48) / frame.width, (height - 48) / frame.height));
+		viewport = { zoom, x: width / 2 - (frame.x + frame.width / 2) * zoom, y: height / 2 - (frame.y + frame.height / 2) * zoom };
+	}
 
 	function open(id: string) {
 		selected = id;
@@ -56,17 +95,36 @@
 			<Button variant="ghost" aria-current={view === 'map' ? 'page' : undefined} class="justify-start aria-[current=page]:bg-indigo-500/10 aria-[current=page]:text-indigo-700 dark:aria-[current=page]:text-indigo-300" onclick={() => view = 'map'}><Network /> Schema map</Button>
 			<div class="relative"><Search class="absolute top-2.5 left-3 size-4 text-muted-foreground"/><Input class="bg-background pl-9" placeholder="Find a table" aria-label="Find a table" bind:value={search} /></div>
 			<div class="hidden justify-between px-2 text-xs font-medium text-muted-foreground sm:flex">Tables and views <span>{matches.length}</span></div>
+			{#if storageFailed}<p role="status" class="col-span-2 px-2 text-xs text-muted-foreground">Browser storage unavailable. Group changes last until reload.</p>{/if}
 			<nav class="col-span-2 flex gap-1 overflow-auto sm:flex-col" aria-label="Tables">
-				{#each matches as t}
-					<Button class="justify-start aria-[current=page]:bg-indigo-500/10" title={t.name} aria-current={active?.id === t.id && view !== 'map' ? 'page' : undefined} variant="ghost" onclick={() => open(t.id)}><Table2 class="shrink-0" color={t.color}/><span class="truncate">{t.name}</span></Button>
+				{#each sections as { group, members }}
+					{@const expanded = !group || !!search || !collapsed[group.id]}
+					{#if group}
+						<div class="flex shrink-0 items-center rounded-md pr-1" style:background="color-mix(in oklab, {group.color} 11%, transparent)">
+							<Button variant="ghost" class="min-w-0 flex-1 justify-start px-1.5 aria-expanded:bg-transparent disabled:opacity-100" aria-expanded={expanded} disabled={!!search} title={group.name} onclick={() => collapsed[group.id] = expanded}>
+								<ChevronRight class={expanded ? 'rotate-90' : ''} /><span class="size-2 shrink-0 rounded-full" style:background={group.color}></span>
+								<span class="truncate">{group.name}</span><span class="text-xs text-muted-foreground">{members.length}</span>
+							</Button>
+							{#if view === 'map'}<Button variant="ghost" size="icon-xs" aria-label="Focus {group.name}" title="Focus group" onclick={() => focusGroup(group)}><Scan /></Button>{/if}
+							<Button variant="ghost" size="icon-xs" aria-label="Edit {group.name}" title="Edit group" onclick={() => dialog.show(group)}><Pencil /></Button>
+						</div>
+					{:else if groups.length}
+						<span class="self-center px-2 py-2 text-xs font-medium text-muted-foreground sm:self-start">Ungrouped</span>
+					{/if}
+					{#if expanded}
+						{#each members as t}
+							<Button class="justify-start aria-[current=page]:bg-indigo-500/10 {group ? 'sm:pl-6' : ''}" title={t.name} aria-current={active?.id === t.id && view !== 'map' ? 'page' : undefined} variant="ghost" onclick={() => open(t.id)}><Table2 color={group?.color ?? 'var(--muted-foreground)'}/><span class="truncate">{t.name}</span></Button>
+						{/each}
+					{/if}
 				{:else}<p class="px-2 text-muted-foreground">No tables found</p>{/each}
 			</nav>
 		</aside>
 		<main class="flex min-h-0 min-w-0 flex-1 flex-col">
 			<div class="flex flex-wrap items-center gap-3 border-b px-5 py-3">
-				<h1 class="mr-auto truncate text-base font-semibold">{view === 'map' ? 'Schema map' : active?.name}</h1>
+				<h1 class="mr-auto truncate text-base font-semibold {view === 'map' ? 'max-md:sr-only' : ''}">{view === 'map' ? 'Schema map' : active?.name}</h1>
 				{#if view === 'map'}
-					<span class="hidden text-xs text-muted-foreground md:block">Select a table to browse rows</span>
+					<span class="hidden text-xs text-muted-foreground lg:block">Select a table to browse rows</span>
+					<Button variant="outline" size="sm" class="max-md:mr-auto" disabled={!tables.length} onclick={() => dialog.show()}><FolderPlus /> New group</Button>
 					<div class="flex items-center gap-1 rounded-lg border p-0.5">
 						<Button variant="ghost" size="icon-sm" aria-label="Zoom out" onclick={() => zoom(0.8, width/2, height/2)}><Minus /></Button>
 						<span class="w-11 text-center text-xs tabular-nums">{Math.round(viewport.zoom*100)}%</span>
@@ -83,6 +141,7 @@
 			{:else if view === 'map'}
 				<div class="min-h-0 flex-1" bind:clientWidth={width} bind:clientHeight={height}>
 					<Canvas {tables} relations={data.relations} {viewport} selectedTableId={selected}
+						{groups} onEditGroup={group => dialog.show(group)}
 						onPan={(dx,dy) => { viewport.x += dx; viewport.y += dy; }} onZoom={zoom}
 						onTableMove={(id, position) => positions[id] = position} onOpenTable={open} />
 				</div>
@@ -114,6 +173,7 @@
 		</main>
 	</div>
 </div>
+<GroupDialog bind:this={dialog} tables={data.tables} {groups} {membership} onchange={updateGroups} />
 
 <style>
 	th, td { padding: 0.75rem; }

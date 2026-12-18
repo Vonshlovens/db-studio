@@ -9,6 +9,9 @@ application starts. No database port or unauthenticated libSQL server is exposed
 The default `AUTH_MODE=anonymous` is for diagrams only. Leave `POSTGRES_HOST` unset to keep
 the browser off. `DATABASE_URL` always points at the diagram store, never PostgreSQL. The live
 map is separate from saved diagrams. Dragging a table only moves it in the current browser view.
+**New group** saves group names, colors and table IDs in browser storage, scoped to the
+connection, schema and signed-in user. These preferences stay on the device after sign-out;
+clearing site data removes them. They never change PostgreSQL.
 
 Set `BROWSER_ONLY=true` on the application container for a stateless PostgreSQL browser.
 Run the image directly without the Compose migration service, storage mount, `DATABASE_URL`

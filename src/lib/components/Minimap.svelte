@@ -2,8 +2,9 @@
 	import type { Table, ViewportState } from '$lib/types';
 	import { minimapToWorld, minimapTransform, panToCenter, tableBounds, viewportBounds } from '$lib/editor/minimap-geometry';
 
-	let { tables, viewport, width, height, onPan }: {
+	let { tables, viewport, width, height, onPan, showGroupColors }: {
 		tables: Table[];
+		showGroupColors: boolean;
 		viewport: ViewportState;
 		width: number;
 		height: number;
@@ -56,8 +57,8 @@
 >
 	<svg viewBox="0 0 {mapWidth} {mapHeight}" aria-hidden="true">
 		<g transform="translate({transform.x}, {transform.y}) scale({transform.scale})">
-			{#each cards as card}
-				<rect x={card.x} y={card.y} width={card.width} height={card.height} class="table" />
+			{#each cards as card, i}
+				<rect {...card} class="table" style:fill={showGroupColors ? tables[i].color : undefined} />
 			{/each}
 			<rect x={visible.x} y={visible.y} width={visible.width} height={visible.height}
 				class="viewport" vector-effect="non-scaling-stroke" />

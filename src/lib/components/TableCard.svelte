@@ -85,7 +85,7 @@
 	{#if onOpen}
 		<foreignObject width={TABLE_WIDTH} height={getTableHeight(table.columns.length)}>
 			<div class="flex h-9 items-center gap-2 px-3 text-sm font-semibold" title={table.name}>
-				<span class="size-2 shrink-0 rounded-full" style:background={table.color}></span>
+				{#if table.color}<span class="size-2 shrink-0 rounded-full" style:background={table.color}></span>{/if}
 				<span class="truncate">{table.name}</span>
 				<span class="ml-auto text-xs font-normal text-muted-foreground">{table.columns.length}</span>
 			</div>

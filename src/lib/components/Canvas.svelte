@@ -1,12 +1,16 @@
 <script lang="ts">
+	import { GripVertical } from '@lucide/svelte';
 	import { clientToLocal, snapPositionToGrid } from '$lib/editor/canvas-geometry';
+	import { groupFrames } from '$lib/editor/group-geometry';
 	import { getRelationRoute } from '$lib/editor/relation-routing';
-	import type { Table, Relation, Position, ViewportState } from '$lib/types';
+	import type { Table, TableGroup, Relation, Position, ViewportState } from '$lib/types';
 	import TableCard from './TableCard.svelte';
 	import Minimap from './Minimap.svelte';
 
 	interface Props {
 		tables: Table[];
+		groups?: TableGroup[];
+		onEditGroup?: (group: TableGroup) => void;
 		relations: Relation[];
 		viewport: ViewportState;
 		showGrid?: boolean;
@@ -22,6 +26,8 @@
 
 	let {
 		tables,
+		groups = [],
+		onEditGroup,
 		relations,
 		viewport,
 		showGrid = true,
@@ -48,6 +54,9 @@
 	let dragOffset = $state({ x: 0, y: 0 }); // Offset from table position to click point
 	let dragPosition: Position | null = $state(null);
 	let dragMoved = $state(false);
+	const frames = $derived(groups.length ? groupFrames(groups, tables) : []);
+	let groupDrag: { start: Position; members: Table[] } | undefined;
+	let groupMoved = false;
 
 	// Transform for the view
 	function getTransform(): string {
@@ -88,9 +97,25 @@
 		dragMoved = false;
 	}
 
-	// Handle mouse move
+	function startGroupDrag(group: TableGroup, event: MouseEvent) {
+		if (event.button !== 0) return;
+		groupMoved = false;
+		groupDrag = {
+			start: { x: event.clientX, y: event.clientY },
+			members: tables.filter(t => group.tableIds.includes(t.id))
+		};
+	}
+
 	function handleMouseMove(e: MouseEvent) {
-		if (isPanning) {
+		if (groupDrag) {
+			const dx = e.clientX - groupDrag.start.x;
+			const dy = e.clientY - groupDrag.start.y;
+			if (!groupMoved && Math.hypot(dx, dy) < 3) return;
+			groupMoved = true;
+			for (const { id, position } of groupDrag.members) {
+				onTableMove?.(id, { x: position.x + dx / viewport.zoom, y: position.y + dy / viewport.zoom });
+			}
+		} else if (isPanning) {
 			const dx = e.clientX - lastMousePos.x;
 			const dy = e.clientY - lastMousePos.y;
 			onPan?.(dx, dy);
@@ -109,6 +134,7 @@
 
 	// Handle mouse up
 	function handleMouseUp(event: MouseEvent) {
+		groupDrag = undefined;
 		if (event.type === 'mouseup' && isDragging && !dragMoved && dragTableId) onOpenTable?.(dragTableId);
 		if (isDragging && dragMoved && dragTableId && dragPosition && snapToGrid) {
 			const snappedPosition = snapPositionToGrid(dragPosition, gridSize);
@@ -154,7 +180,7 @@
 	bind:clientHeight={canvasHeight}
 	onmousedown={handleCanvasMouseDown}
 	onmousemove={handleMouseMove}
-	onmouseup={handleMouseUp}
+	onmouseupcapture={handleMouseUp}
 	onmouseleave={handleMouseUp}
 	onwheel={handleWheel}
 	role="application"
@@ -200,6 +226,9 @@
 
 		<!-- Transform group for pan/zoom -->
 		<g transform={getTransform()}>
+			{#each frames as { frame, group }}
+				<rect {...frame} rx="12" fill={group.color} fill-opacity="0.08" stroke={group.color} stroke-opacity="0.65" pointer-events="none" />
+			{/each}
 			<!-- Relations -->
 			{#each relationDrawings as { relation, route } (relation.id)}
 				<g class="relation" aria-label={relationLabel(relation)}>
@@ -225,6 +254,19 @@
 				</g>
 			{/each}
 
+			{#each frames as { frame, group }}
+				<foreignObject x={frame.x + 8} y={frame.y + 4} width={frame.width - 16} height="32" pointer-events="none">
+					<button class="pointer-events-auto flex h-full max-w-full cursor-grab items-center gap-2 rounded-md px-1.5 text-sm font-semibold select-none hover:bg-background/70 active:cursor-grabbing"
+						title="{group.name} · Drag to move, click to edit" aria-label="Edit group {group.name}"
+						onmousedown={event => startGroupDrag(group, event)}
+						onclick={event => { if (!groupMoved || !event.detail) onEditGroup?.(group); }}>
+						<GripVertical class="size-4 shrink-0" color={group.color} />
+						<span class="truncate">{group.name}</span>
+						<span class="text-xs font-normal text-muted-foreground">{group.tableIds.length}</span>
+					</button>
+				</foreignObject>
+			{/each}
+
 			<!-- Tables -->
 			{#each tables as table (table.id)}
 				<TableCard
@@ -238,7 +280,7 @@
 		</g>
 	</svg>
 	{#if tables.length > 0 && canvasWidth > 0 && canvasHeight > 0}
-		<Minimap {tables} {viewport} width={canvasWidth} height={canvasHeight} {onPan} />
+		<Minimap {tables} {viewport} width={canvasWidth} height={canvasHeight} {onPan} showGroupColors={groups.length > 0} />
 	{/if}
 </div>
 
