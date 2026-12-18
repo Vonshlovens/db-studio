@@ -25,6 +25,14 @@ DB Studio allows users to design, visualize, and modify database schemas through
 | [Theming & Appearance](./theming-appearance.md) | Light/dark mode and table colors |
 | [Diagram Persistence](./diagram-persistence.md) | Anonymous ownership, storage, and diagram API |
 
+## Settings
+
+The diagram library and PostgreSQL browser link to `/settings`, including in browser-only mode.
+The page uses the same access checks as the workspace. It shows the sign-in method, diagram
+storage type and, when browsing is enabled, the configured PostgreSQL database, host, port and
+authentication method. It does not connect to either database or allow configuration changes.
+Credentials, connection URLs, file paths and identity details stay on the server.
+
 ## User Flow
 
 ```

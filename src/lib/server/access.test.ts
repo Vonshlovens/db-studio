@@ -51,14 +51,14 @@ it('checks a signed OIDC callback, tenant and allowlist before issuing an owner 
 		return Response.json({ token_type: 'Bearer', access_token: 'test', id_token: token });
 	});
 	const other = crypto.randomUUID();
-	for (const [oid, tid, groups, accepted] of [
-		[config.ENTRA_ALLOWED_USER_IDS, config.ENTRA_TENANT_ID, [], true],
-		[other, config.ENTRA_TENANT_ID, [config.ENTRA_ALLOWED_GROUP_IDS], true],
-		[other, config.ENTRA_TENANT_ID, [], false],
-		[config.ENTRA_ALLOWED_USER_IDS, other, [], false]
+	for (const [destination, oid, tid, groups, accepted] of [
+		['/browse', config.ENTRA_ALLOWED_USER_IDS, config.ENTRA_TENANT_ID, [], true],
+		['/settings', other, config.ENTRA_TENANT_ID, [config.ENTRA_ALLOWED_GROUP_IDS], true],
+		['/settings', other, config.ENTRA_TENANT_ID, [], false],
+		['/browse', config.ENTRA_ALLOWED_USER_IDS, other, [], false]
 	] as const) {
 		const event = browser();
-		const redirect = await access(event('/browse')).catch(e => e);
+		const redirect = await access(event(destination)).catch(e => e);
 		expect(redirect.status).toBe(303);
 		const params = new URL(redirect.location).searchParams;
 		expect(params.get('code_challenge_method')).toBe('S256');
@@ -66,6 +66,7 @@ it('checks a signed OIDC callback, tenant and allowlist before issuing an owner 
 		const callback = event(`/auth/callback?code=fake&state=${params.get('state')}`);
 		const response = await access(callback).catch(e => e);
 		expect(response.status).toBe(accepted ? 303 : 403);
+		if (accepted) expect(response.location).toBe(destination);
 		const api = event('/api/browse');
 		expect((await access(api))?.status).toBe(accepted ? undefined : 401);
 		if (accepted) expect(api.locals.ownerId).toBe(`entra:${tid}:${oid}`);

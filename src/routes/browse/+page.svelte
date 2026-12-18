@@ -1,5 +1,5 @@
 <script lang="ts">
-	import { Database, LockKeyhole, Network, Table2, Columns3, Search, ArrowUpRight, Minus, Plus, RotateCcw, FolderPlus, ChevronRight, Pencil, Scan } from '@lucide/svelte';
+	import { Database, LockKeyhole, Network, Table2, Columns3, Search, ArrowUpRight, Minus, Plus, RotateCcw, FolderPlus, ChevronRight, Pencil, Scan, Settings } from '@lucide/svelte';
 	import Canvas from '$lib/components/Canvas.svelte';
 	import ThemeToggle from '$lib/components/ThemeToggle.svelte';
 	import { Button } from '$lib/components/ui/button';
@@ -73,12 +73,13 @@
 
 <svelte:head><title>Browse · DB Studio</title></svelte:head>
 <div class="flex h-dvh flex-col text-sm">
-	<header class="flex items-center gap-3 border-b px-4 py-3">
-		<a href="/" class="flex items-center gap-2 font-semibold tracking-tight"><span class="rounded-lg bg-indigo-600 p-2 text-white"><Database size={18} /></span> DB Studio</a>
+	<header class="flex items-center gap-1 border-b px-4 py-3 sm:gap-3">
+		<a href="/" aria-label="DB Studio home" class="flex shrink-0 items-center gap-2 font-semibold tracking-tight"><span class="rounded-lg bg-indigo-600 p-2 text-white"><Database size={18} /></span><span class:hidden={data.entra} class="sm:inline">DB Studio</span></a>
 		<span class="hidden text-muted-foreground sm:block">/</span>
 		<span class="hidden truncate sm:block">PostgreSQL{data.schemas.length === 1 ? ` · ${data.schema}` : ''}</span>
-		<span class="ml-auto flex items-center gap-1.5 rounded-full bg-emerald-500/10 px-2.5 py-1 text-xs font-medium text-emerald-800 dark:text-emerald-300"><LockKeyhole size={13} />Read only</span>
+		<span class="ml-auto flex shrink-0 items-center gap-1.5 rounded-full bg-emerald-500/10 px-2.5 py-1 text-xs font-medium text-emerald-800 dark:text-emerald-300"><LockKeyhole size={13} />Read only</span>
 		{#if data.entra}<form method="POST" action="/auth/logout"><Button type="submit" variant="ghost">Sign out</Button></form>{/if}
+		<Button href="/settings" variant="ghost" size="icon" aria-label="Settings" title="Settings"><Settings /></Button>
 		<ThemeToggle />
 	</header>
 	<div class="flex min-h-0 flex-1 flex-col sm:flex-row">

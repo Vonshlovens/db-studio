@@ -11,7 +11,7 @@ export const handle: Handle = async ({ event, resolve }) => {
 	if (event.url.pathname === '/api/health') return resolve(event);
 	if (env.BROWSER_ONLY) {
 		const route = event.route.id;
-		if (route !== '/' && route !== '/browse' && route !== '/api/browse' &&
+		if (route !== '/' && route !== '/browse' && route !== '/api/browse' && route !== '/settings' &&
 			event.url.pathname !== '/auth/callback' && event.url.pathname !== '/auth/logout') {
 			return new Response('Not found', { status: 404 });
 		}

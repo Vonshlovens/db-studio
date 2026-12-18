@@ -2,7 +2,6 @@
 	import { goto } from '$app/navigation';
 	import {
 		ArrowRight,
-		Database,
 		FileCode2,
 		FolderOpen,
 		LoaderCircle,
@@ -19,7 +18,7 @@
 		updateDiagram,
 		type DiagramSummary
 	} from '$lib/api/diagrams';
-	import ThemeToggle from '$lib/components/ThemeToggle.svelte';
+	import WorkspaceHeader from '$lib/components/WorkspaceHeader.svelte';
 	import * as AlertDialog from '$lib/components/ui/alert-dialog';
 	import { Button } from '$lib/components/ui/button';
 	import * as Card from '$lib/components/ui/card';
@@ -152,21 +151,7 @@
 </svelte:head>
 
 <div class="min-h-screen bg-muted/30">
-	<header class="sticky top-0 z-20 border-b bg-background/90 backdrop-blur">
-		<div class="mx-auto flex h-16 max-w-7xl items-center justify-between px-4 sm:px-6 lg:px-8">
-			<a class="flex items-center gap-2.5 font-semibold tracking-tight" href="/" aria-label="DB Studio home">
-				<span class="flex size-9 items-center justify-center rounded-lg bg-primary text-primary-foreground">
-					<Database class="size-5" />
-				</span>
-				<span>DB Studio</span>
-			</a>
-			<div class="flex items-center gap-2">
-				{#if data.browse}<Button href="/browse" variant="outline"><Database /> Browse data</Button>{/if}
-				{#if data.entra}<form method="POST" action="/auth/logout"><Button type="submit" variant="ghost">Sign out</Button></form>{/if}
-				<ThemeToggle />
-			</div>
-		</div>
-	</header>
+	<WorkspaceHeader browse={data.browse} entra={data.entra} />
 
 	<main class="mx-auto max-w-7xl px-4 py-10 sm:px-6 lg:px-8">
 		<section class="mb-9 flex flex-col justify-between gap-5 sm:flex-row sm:items-end">

@@ -14,6 +14,10 @@ function ids(value = '') {
 	return value.split(',').map(id => id.trim().toLowerCase()).filter(Boolean);
 }
 
+function loginDestination(path: unknown) {
+	return path === '/browse' || path === '/settings' ? path : '/';
+}
+
 export function allowed(claims: oidc.IDToken, tenant: string, users: string[], groups: string[]) {
 	return claims.tid === tenant && typeof claims.oid === 'string' && uuid.test(claims.oid) &&
 		(users.includes(claims.oid.toLowerCase()) ||
@@ -84,12 +88,12 @@ export async function access(event: RequestEvent): Promise<Response | undefined>
 			const ttl = Math.min(1800, claims.exp - Math.floor(Date.now() / 1000));
 			if (ttl <= 0) return deny(403);
 			cookies.set(session, await sign(session, { oid: String(claims.oid) }, ttl), { ...cookie, maxAge: ttl });
-			redirect(303, login.destination === '/browse' ? '/browse' : '/');
+			redirect(303, loginDestination(login.destination));
 		}
 		const verifier = oidc.randomPKCECodeVerifier();
 		const state = oidc.randomState();
 		const nonce = oidc.randomNonce();
-		const destination = url.pathname === '/browse' ? '/browse' : '/';
+		const destination = loginDestination(url.pathname);
 		cookies.set(flow, await sign(flow, { verifier, state, nonce, destination }, 300), { ...cookie, maxAge: 300 });
 		redirect(303, oidc.buildAuthorizationUrl(provider, {
 			redirect_uri: callback, scope: 'openid profile', state, nonce,

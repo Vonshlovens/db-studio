@@ -19,6 +19,16 @@ it.each(['/diagrams/[id]', '/api/diagrams', '/api/diagrams/[id]'])(
 	}
 );
 
+it('serves settings with the same private caching policy as the browser', async () => {
+	const event = {
+		url: new URL('https://studio.example/settings'), route: { id: '/settings' },
+		locals: { entra: true, browse: true }, setHeaders: vi.fn()
+	} as unknown as RequestEvent;
+	const response = await handle({ event, resolve: async () => new Response() });
+	expect(response.status).toBe(200);
+	expect(event.setHeaders).toHaveBeenCalledWith(expect.objectContaining({ 'cache-control': 'private, no-store' }));
+});
+
 it('serves liveness without loading diagram storage', async () => {
 	const response = await GET({} as Parameters<typeof GET>[0]);
 	expect(response.status).toBe(200);
